@@ -1,5 +1,5 @@
 export const moduleDetails = {
-  Keyboard: 'A monophonic controller: 13 chromatic keys, slide-to-play, and ±2 octave shifts. Pitch is 1 simulated V/octave; Gate is 0 or 1. Lessons 04–06 also provide bend, velocity × volume and assignable controller CV.',
+  Keyboard: 'A monophonic controller with 13 chromatic keys, slide-to-play and ±2 octave shifts. Pitch is 1 simulated V/octave. Gate is 0 or 1. Lessons 04–07 also provide bend, velocity × volume and assignable controller CV.',
   Oscillator: 'Pitch in sets 1 V/octave. Pitch CV in adds 200 cents per unit. Audio out carries the selected waveform at nominal ±1 simulated V.',
   'ADSR Envelope': 'Gate in starts the envelope. Attack, decay and release are times, sustain is a level. The normal output is 0–1 V and Inverted out is −1–0 V.',
   VCA: 'Audio out is Audio in multiplied by the CV in value, clamped to 0–1. No CV closes the signal path.',
@@ -13,8 +13,8 @@ export const moduleDetails = {
   Clock: 'Clock out switches between 0 and 1 V. BPM and division set the interval, and pulse width sets how much of that interval stays high.',
   'Clock Divider': 'Counts rising clock edges. The first pulse and then every Nth pulse passes through. Divide by sets N.',
   Accent: 'A rising trigger starts a linear decay. Audio out is the incoming signal multiplied by that decay, so noise becomes a short hit.',
-  Phrase: 'One rising trigger starts one stored phrase using the shared tempo. Restart retriggers; Ignore lets it finish. Held gates never loop it. Arm Play clock and patch its outputs into the sound voice.',
-  Sequencer: 'A rising Clock in edge advances a 1–128-step loop. Edit steps in two pages of eight. Pitch out holds the step pitch; Gate out follows enabled pulses. Patterns saves named variations and recalls at a loop boundary. Reset in queues step 1.',
+  Phrase: 'One rising trigger starts one stored phrase using the shared tempo. Restart retriggers. Ignore lets it finish. Held gates never loop it. Arm Play clock and patch its outputs into the sound voice.',
+  Sequencer: 'A rising Clock in edge advances a 1–128-step loop. Edit eight steps per page, up to 16 pages. Pitch out holds the step pitch. Gate out follows enabled pulses. Save variations in Patterns and recall them at a loop boundary. Reset in queues step 1.',
 };
 
 export function addModuleDetails(heading, name = heading?.textContent) {
@@ -23,7 +23,11 @@ export function addModuleDetails(heading, name = heading?.textContent) {
   info.className = 'module-info';
   const summary = document.createElement('summary');
   const detail = document.createElement('p');
-  detail.textContent = moduleDetails[name];
+  detail.textContent = heading.closest?.('#rack-bay') && name === 'Oscillator'
+    ? 'Set Pitch in Hz, or cycles per second. Changing the waveform changes the harmonics while the pitch stays fixed.'
+    : heading.closest?.('#rack-bay') && name === 'Output'
+    ? 'Level sets the listening gain. The meter shows the peak after gain in decibels relative to full scale. Mute keeps the level setting.'
+    : moduleDetails[name];
   heading.before(info);
   summary.append(heading);
   info.append(summary, detail);

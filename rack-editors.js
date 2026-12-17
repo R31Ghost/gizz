@@ -17,9 +17,12 @@ export function setupRackEditors({ toolbar = () => null, onChange = () => {} } =
     function notify(){trigger?.setAttribute('aria-expanded',!window.hidden&&!entry.collapsed);onVisibility(!window.hidden&&!entry.collapsed);onChange();}
     function raise(){window.style.zIndex=String(++front);}
     function clamp(){
-      const width=Math.min(entry.collapsed?340:kind==='orbit'?480:680,globalThis.window.innerWidth-16), minTop=Math.min(globalThis.window.innerHeight-54,Math.max(8,(toolbar()?.getBoundingClientRect().bottom||0)+8));
+      const width=Math.min(entry.collapsed?340:kind==='orbit'?480:680,globalThis.window.innerWidth-16), minTop=Math.min(Math.max(8,globalThis.window.innerHeight-260),Math.max(8,(toolbar()?.getBoundingClientRect().bottom||0)+8));
       const fullHeight=['instrument','sequence','orbit'].includes(kind), height=entry.collapsed?46:Math.min(fullHeight?(kind==='orbit'?740:600):Math.max(48,window.getBoundingClientRect().height),globalThis.window.innerHeight-minTop-8);
-      const left=Math.max(8,Math.min(globalThis.window.innerWidth-width-8,Number(window.dataset.x)||globalThis.window.innerWidth-width-8));
+      // Place a newly opened editor beside a visible lesson guide when it fits.
+      const guide=document.querySelector?.('.practice-guide')?.getBoundingClientRect();
+      const right=guide?.left>width+24 && guide.bottom>0 ? guide.left-12 : globalThis.window.innerWidth-8;
+      const left=Math.max(8,Math.min(globalThis.window.innerWidth-width-8,Number(window.dataset.x)||right-width));
       const top=Math.max(minTop,Math.min(globalThis.window.innerHeight-height-8,Number(window.dataset.y)||minTop));
       window.style.left=left+'px';window.style.top=top+'px';window.style.maxHeight=Math.max(48,globalThis.window.innerHeight-top-8)+'px';
       if(fullHeight && !entry.collapsed)window.style.height=height+'px';

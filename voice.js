@@ -1,3 +1,4 @@
+import { setupPractice } from './practice.js';
 import { setupRackEditors } from './rack-editors.js';
 import { sequenceTone } from './rack-colors.js';
 import { setupOrbitPanel } from './orbit-panel.js';
@@ -192,6 +193,7 @@ if (patternLibrary) {
   patternLibrary.subscribe(() => { state.patternLibrary = patternLibrary.entries; });
 }
 let selected = null;
+let practice;
 let engine;
 let audioEnabled = false;
 let engineReady = false;
@@ -257,6 +259,7 @@ const crossTypeEffect = {
 
 function announce(message) {
   get('voice-status').textContent = message;
+  get('voice-status').title = message;
 }
 
 function queueCables() {
@@ -353,6 +356,7 @@ function renderPatch() {
     button.setAttribute('aria-label', label + cables);
   }
   instrumentRack?.syncPorts();
+  practice?.update();
   if(rackEditors){for(const id of ['original',...state.instances.filter(m=>['Sequencer','Phrase'].includes(m.type)).map(m=>m.id)]){const tone=sequenceTone(state,id,rackPorts);rackEditors.theme('sequence:'+id,tone);const module=id==='original'?ports.get('seqClockIn')?.closest('.module'):ports.get(id+':seqPitchOut')?.closest('.module');if(module){rackEditors.get('sequence:'+id)?.setTitle('Edit '+module.querySelector('h3').textContent);module.style.setProperty('--rack-tint',tone.surface);module.style.setProperty('--rack-color',tone.ink);module.dataset.sequenceColored='';}}}
   drawCables();
 }
@@ -381,6 +385,7 @@ function renderSignals() {
 }
 
 function renderAudio() {
+  practice?.update();
   const ready = audioEnabled;
   const action = ready ? 'Audio on · turn off' : 'Enable audio';
   audio.textContent = action;
@@ -736,6 +741,7 @@ function press(token, note, velocity = (state.keyVelocity ?? 80) / 100, device) 
   if (!simulationRunning() || !activity.modules.has('Keyboard')) return;
   if (held.has(token) && !device && held.get(token).note === note) return;
   const wasHeld = held.size > 0;
+  practice?.update('key');
   held.delete(token);
   held.set(token, { note, velocity, device });
   if (wasHeld && state.retrigger && !legatoDevices.has(device)) {
@@ -833,7 +839,7 @@ get('octave-up').addEventListener('click', () => setOctave(state.octave + 1));
 get('release-keys').addEventListener('click', releaseKeys);
 
 window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && event.target.closest?.('[data-rack-editor]')) return;
+  if (event.target.closest?.('dialog') || (event.key === 'Escape' && event.target.closest?.('[data-rack-editor]'))) return;
   if (event.key === 'Escape' && selected) {
     selected = null;
     renderPatch();
@@ -841,7 +847,7 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   if (event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
-      event.target.closest?.('input, select, textarea, [contenteditable="true"]')) return;
+      event.target.closest?.('dialog, input:not([type="range"]), select, textarea, [contenteditable="true"]')) return;
   if (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'x') {
     event.preventDefault();
     setOctave(state.octave + (event.key.toLowerCase() === 'x' ? 1 : -1));
@@ -1116,6 +1122,7 @@ if (modulation) {
       }
       rememberPatch();
       applySnapshot(saved.snapshot);
+      practice?.clear();
       status.textContent = 'Opened ' + saved.name + (sequencing ? '. Press Play clock when ready.' : '. Play a key when ready.');
     } catch {
       status.textContent = 'The browser could not open this patch.';
@@ -1143,6 +1150,7 @@ if (modulation) {
       const imported = decodePatchFile(await file.text(), currentLesson, defaults, rackPorts);
       rememberPatch();
       applySnapshot(imported.snapshot, { muteAudio: true });
+      practice?.clear();
       get('patch-name').value = imported.name;
       exampleHint.hidden = true;
       status.textContent = 'Imported ' + imported.name + '. Audio and clock are off. Save patch to keep a copy in this browser. Undo restores your previous patch.';
@@ -1256,6 +1264,7 @@ function toggleAudio() {
 
 function toggleTransport() {
   state.playing = !state.playing;
+  practice?.update();
   applySettings();
   announce(state.playing ? 'Clock armed. It advances when routed to an active output.' : 'Clock stopped.');
 }
@@ -1370,12 +1379,14 @@ if (modulation) {
     }
   }
   tools.querySelector('[data-rack-audio]').addEventListener('click', toggleAudio);
-  tools.querySelector('[data-rack-cables]').addEventListener('click', () => {
-    const panel = get('cable-panel');
-    panel.open = true;
-    panel.scrollIntoView({ block: 'start' });
-    panel.querySelector('summary').focus({ preventScroll: true });
-  });
+  function addUtility(id,title,trigger,content) {
+    const editor=rackEditors.register({id,title,trigger,content,kind:'utility'});
+    trigger.addEventListener('click',()=>{
+      content.open=true;
+      editor.toggle();
+    });
+  }
+  addUtility('cables','Cables',tools.querySelector('[data-rack-cables]'),get('cable-panel'));
   tools.querySelector('[data-rack-undo]').addEventListener('click', () => {
     const entry = undoStack.pop();
     if (!entry) return;
@@ -1399,12 +1410,7 @@ if (modulation) {
     const patches = document.createElement('button');
     patches.type = 'button';
     patches.textContent = 'Patches';
-    patches.addEventListener('click', () => {
-      const shelf = get('patch-shelf');
-      shelf.open = true;
-      shelf.scrollIntoView({ block: 'start' });
-      shelf.querySelector('summary').focus({ preventScroll: true });
-    });
+    addUtility('patches','Patches',patches,get('patch-shelf'));
     tools.querySelector('.rack-tools').append(patches);
   }
   get('rack-example').addEventListener('click', () => {
@@ -1427,3 +1433,26 @@ if (studio) {
 renderPatch();
 renderAudio();
 renderSignals();
+
+
+if (document.body) practice = setupPractice({
+  lesson:modulation ? Number(lesson) : 2, examples, editors:rackEditors,
+  read:()=>({...state,selected,enabled:audioEnabled,running:simulationRunning()}),
+  rack:instrumentRack && {
+    state, ports:rackPorts, descriptors:instrumentRack.descriptors,
+    cables:()=>freeCables, group:()=>instrumentRack.reveal(''),
+    add(result) {
+      rememberPatch();
+      state.instances=result.instances;
+      state.instruments=result.instruments;
+      freeCables=result.cables;
+      syncingInstances=true;
+      try { instanceRack.sync(); } finally { syncingInstances=false; }
+      refreshFreePatch();
+      const panel=get('instrument-'+result.instrument.id);
+      panel?.scrollIntoView({block:'nearest'});
+      announce(result.instrument.name+' added. Connect its inputs and output to play it.');
+    },
+  },
+});
+queueCables();

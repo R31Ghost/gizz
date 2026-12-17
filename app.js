@@ -1,3 +1,5 @@
+import { setupPractice } from './practice.js';
+import { setupFirstPanel } from './first-panel.js';
 import { createAudioEngine, outputGain, pitchHz } from './audio.js';
 import { firstPatchExamples, populateExamples } from './examples.js';
 import { addModuleDetails } from './module-details.js';
@@ -35,6 +37,7 @@ let audioPending = false;
 let audioEnabled = false;
 let audioError = '';
 let compared = false;
+let practice, panel;
 
 function drawCable() {
   let path = '';
@@ -115,6 +118,8 @@ function render() {
   showStep('step-patch', '02', state.patched);
   showStep('step-compare', '03', compared);
   drawCable();
+  panel?.(sounding,engine?.analyser);
+  practice?.update();
 }
 
 function update(changes) {
@@ -163,7 +168,11 @@ audioButton.addEventListener('click', async () => {
 
 source.addEventListener('click', () => {
   if (state.patched) update({ patched: false, selected: false });
-  else update({ selected: !state.selected });
+  else {
+    update({ selected: !state.selected });
+    if(state.selected && input.getBoundingClientRect().bottom>window.innerHeight)
+      input.scrollIntoView({block:'nearest'});
+  }
 });
 input.addEventListener('click', () => {
   if (state.patched) update({ patched: false, selected: false });
@@ -186,6 +195,8 @@ populateExamples(exampleSelect, firstPatchExamples);
 exampleSelect.addEventListener('change', () => { exampleHint.hidden = true; });
 get('load-first-example').addEventListener('click', () => {
   const example = firstPatchExamples[Number(exampleSelect.value)];
+  heardAtPitch.clear();
+  compared = false;
   update({ ...example.settings, patched: true, selected: false });
   exampleHint.textContent = example.hint;
   exampleHint.hidden = false;
@@ -198,5 +209,9 @@ get('reset').addEventListener('click', () => {
 });
 
 for (const heading of bay.querySelectorAll('.module-head h3')) addModuleDetails(heading);
+if(document.body){
+  panel=setupFirstPanel();
+  practice=setupPractice({lesson:1,examples:firstPatchExamples,read:()=>({...state,compared,enabled:audioEnabled,running:engine?.context.state==='running'})});
+}
 new ResizeObserver(drawCable).observe(bay);
 render();

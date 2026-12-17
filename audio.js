@@ -26,10 +26,12 @@ export function createAudioEngine() {
   output.gain.value = 0;
   oscillator.connect(output);
   output.connect(context.destination);
+  const analyser = context.createAnalyser?.();
+  if (analyser) { analyser.fftSize = 1024; output.connect(analyser); }
   oscillator.start();
 
   return {
-    context,
+    context, analyser,
     apply(state) {
       const now = context.currentTime;
       if (oscillator.type !== state.waveform) oscillator.type = state.waveform;
