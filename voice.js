@@ -1,3 +1,4 @@
+import { setupLive } from './live.js';
 import { setupPractice } from './practice.js';
 import { setupRackEditors } from './rack-editors.js';
 import { sequenceTone } from './rack-colors.js';
@@ -207,11 +208,12 @@ let rhythmControls;
 let sequencerMidi;
 let previousRhythmStep = -1;
 let frame = 0;
+let live;
 let freeCables = [];
 const undoStack = [];
 let connections = [];
 let docks;
-const rackEditors = modulation ? setupRackEditors({toolbar:()=>docks?.toolbar,onChange:queueCables}) : null;
+const rackEditors = modulation ? setupRackEditors({toolbar:()=>document.body.classList.contains('live-open') ? document.querySelector('.lv-head') : docks?.toolbar,onChange:queueCables}) : null;
 let instanceRack;
 let instrumentRack;
 let orbitPanel;
@@ -356,6 +358,7 @@ function renderPatch() {
     button.setAttribute('aria-label', label + cables);
   }
   instrumentRack?.syncPorts();
+  live?.rebuild();
   practice?.update();
   if(rackEditors){for(const id of ['original',...state.instances.filter(m=>['Sequencer','Phrase'].includes(m.type)).map(m=>m.id)]){const tone=sequenceTone(state,id,rackPorts);rackEditors.theme('sequence:'+id,tone);const module=id==='original'?ports.get('seqClockIn')?.closest('.module'):ports.get(id+':seqPitchOut')?.closest('.module');if(module){rackEditors.get('sequence:'+id)?.setTitle('Edit '+module.querySelector('h3').textContent);module.style.setProperty('--rack-tint',tone.surface);module.style.setProperty('--rack-color',tone.ink);module.dataset.sequenceColored='';}}}
   drawCables();
@@ -595,6 +598,7 @@ function rememberPatch(cablesOnly = false) {
 }
 
 function applySnapshot(snapshot, { muteAudio = false } = {}) {
+  live?.custom();
   readInstances(snapshot.instances, availableTypes(Number(lesson)));
   const { settings, cables, instances, instruments, patterns } = restorePatch(snapshot, defaults, rackPorts);
   patternLibrary?.merge(patterns);
@@ -840,7 +844,7 @@ get('release-keys').addEventListener('click', releaseKeys);
 
 window.addEventListener('keydown', (event) => {
   if (event.target.closest?.('dialog') || (event.key === 'Escape' && event.target.closest?.('[data-rack-editor]'))) return;
-  if (event.key === 'Escape' && selected) {
+  if (event.key === 'Escape' && selected && !document.body?.classList.contains('live-open')) {
     selected = null;
     renderPatch();
     announce('Cable selection cleared.');
@@ -1456,3 +1460,23 @@ if (document.body) practice = setupPractice({
   },
 });
 queueCables();
+
+if (modulation && document.body) {
+  const running=()=>audioEnabled && simulationRunning();
+  live=setupLive({
+    state, lesson:Number(lesson), ports:rackPorts, connections:()=>connections, label:portLabel,
+    examples, load(i){exampleSelect.value=String(i);get('voice-preset').click();},
+    editors:rackEditors, orbits:orbital, pending:()=>selected && portLabel(selected),
+    enabled:()=>audioEnabled, running, audio:toggleAudio, transport:toggleTransport,
+    midi:requestMidi, connected:()=>midiInputs.size>0,
+    note:(token,note)=>press(token,localNote(note)),release,
+    releaseKeys(){for(const token of held.keys())if(String(token).startsWith('live-'))release(token);},
+    active:id=>running() && activity.modules.has(id),
+    samples:()=>running() && activity.modules.has('Output') && !state.muted && state.level ? engine.liveSamples() : null,
+    stopMeter:()=>engine?.releaseLiveMeter(),
+    step(id){
+      if(!running()||!activity.modules.has(id))return -1;
+      return id==='Sequencer'?engine.rhythmStep():engine.readInstance(id)?.step??-1;
+    },
+  });
+}

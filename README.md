@@ -4,6 +4,8 @@ Public deployment of the **Gizz / Patchlab modular synthesizer simulator**.
 
 **Play:** https://r31ghost.github.io/gizz/
 
+[Launch the three-voice Live demo](https://r31ghost.github.io/gizz/voice.html?lesson=7&live=1) and press **Start demo**. Drag modules to arrange them, tap a voice to adjust it and press **Perform** to return to the mix. **Rack** opens the underlying patch.
+
 **Independent cycles:** https://r31ghost.github.io/gizz/voice.html?lesson=7
 
 The app is a static browser application. Choose a lesson, load a sample, enable audio and patch modules together. MIDI support depends on your browser/device.

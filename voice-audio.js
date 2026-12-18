@@ -140,8 +140,23 @@ export function createVoiceEngine({ modulation = false, freeRouting = false, stu
     }
   }
 
+  let liveAnalyser,liveBuffer;
   return {
     context,
+    liveSamples(){
+      if(!liveAnalyser){
+        liveAnalyser=context.createAnalyser();
+        liveAnalyser.fftSize=1024;
+        liveBuffer=new Float32Array(liveAnalyser.fftSize);
+        output.connect(liveAnalyser);
+      }
+      liveAnalyser.getFloatTimeDomainData(liveBuffer);
+      return liveBuffer;
+    },
+    releaseLiveMeter(){
+      if(liveAnalyser)output.disconnect(liveAnalyser);
+      liveAnalyser=liveBuffer=null;
+    },
     async prepareWorklets({ sequencing, evolving }) {
       await context.audioWorklet.addModule(new URL('./rhythm-worklet.js', import.meta.url));
       instanceWorklets = true;

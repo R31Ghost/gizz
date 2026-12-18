@@ -77,6 +77,13 @@ export function setupStudio({lesson,examples,store,library,loadExample}) {
   links.append(action('Module guide',()=>reference(lesson),'book'),action('My library',library,'library'));
   bar.insertBefore(links,audio);
   if(lesson>=3) audio.hidden=true;
+  else {
+    const demo=element('a','live-launch demo-link');
+    demo.href='voice.html?lesson=7&live=1';
+    demo.innerHTML=icon('play')+'Live demo';
+    demo.title='Open the three-track Live demo in Lesson 07';
+    document.querySelector('.rack-head h2').after(demo);
+  }
   const sidebar=element('aside','path-sidebar');
   const pathHead=element('div','path-head');
   const count=element('span','path-count');

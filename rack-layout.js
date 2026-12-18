@@ -1,3 +1,4 @@
+import { popup, element } from './studio-ui.js';
 import { addModuleDetails } from './module-details.js';
 
 export function setupRackLayout(bay, cableLayer, restoreButton, onChange, storageKey = 'patchlab-rack-layout-v1', fallbackKey = storageKey) {
@@ -41,7 +42,7 @@ export function setupRackLayout(bay, cableLayer, restoreButton, onChange, storag
       const module = names.get(name);
       const { fold, handle } = actions.get(name);
       const label = module.querySelector('h3').textContent;
-      handle.setAttribute('aria-label', 'Move ' + label + '. Use arrow keys or drag.');
+      handle.setAttribute('aria-label', 'Move ' + label + '. Tap for positions, drag or use arrow keys.');
       const closed = collapsed.has(name);
       module.classList.toggle('module-collapsed', closed);
       fold.textContent = closed ? 'Expand' : 'Collapse';
@@ -72,16 +73,34 @@ export function setupRackLayout(bay, cableLayer, restoreButton, onChange, storag
     save();
   }
 
+  function choosePosition(name,handle) {
+    const label=key=>names.get(key).querySelector('h3').textContent;
+    const win=popup('Move '+label(name));
+    win.body.append(element('p','subtle','Choose a position in this pane. Other modules shift to make space.'));
+    const visible=order.filter(key=>!names.get(key).dataset.instrumentId);
+    for(const [i,key] of visible.entries()){
+      const row=button(String(i+1).padStart(2,'0')+'   '+label(key),'Move to position '+(i+1),()=>{
+        win.dialog.close();
+        move(name,order.indexOf(key));
+        handle.focus({preventScroll:true});
+        names.get(name).scrollIntoView({block:'nearest'});
+      });
+      row.className='move-slot';
+      if(name===key){row.textContent+='   ·   Current';row.disabled=true;}
+      win.body.append(row);
+    }
+    win.open();
+  }
   function install(name, module) {
     const controls = document.createElement('div');
     controls.className = 'module-actions';
     const handle = document.createElement('span');
-    handle.textContent = '⠿';
+    handle.textContent = '⠿ Move';
     handle.className = 'module-handle';
     handle.tabIndex = 0;
     handle.setAttribute('role', 'button');
-    handle.title = 'Drag to move ' + name;
-    handle.setAttribute('aria-label', 'Move ' + name + '. Use arrow keys or drag.');
+    handle.title = 'Drag or tap to position ' + name;
+    handle.setAttribute('aria-label', 'Move ' + name + '. Tap for positions, drag or use arrow keys.');
     const fold = button('Collapse', 'Collapse ' + name, () => {
       if (!collapsed.delete(name)) collapsed.add(name);
       render();
@@ -95,25 +114,49 @@ export function setupRackLayout(bay, cableLayer, restoreButton, onChange, storag
     header.prepend(controls);
     addModuleDetails(header.querySelector('h3'), module.dataset.moduleType || header.querySelector('h3')?.textContent);
     actions.set(name, { fold, handle });
+    let suppressClick=false;
+    handle.addEventListener('click',()=>{if(!suppressClick)choosePosition(name,handle);});
     handle.addEventListener('keydown', (event) => {
+      if(event.key==='Enter'||event.key===' '){event.preventDefault();choosePosition(name,handle);return;}
       const delta = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
       if (!delta) return;
       event.preventDefault();
-      move(name, order.indexOf(name) + delta);
+      const visible=order.filter(key=>!names.get(key).dataset.instrumentId);
+      move(name,order.indexOf(visible[visible.indexOf(name)+delta]));
       handle.focus();
     });
     handle.addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || pointer) return;
-      handle.setPointerCapture(event.pointerId);
+      suppressClick=false;handle.setPointerCapture(event.pointerId);
       pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
     });
     function destination(event) {
       if (!pointer || pointer.id !== event.pointerId) return;
       if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 5) return;
       const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.module');
-      return target?.parentElement === bay ? target : undefined;
+      if(target?.parentElement===bay)return target;
+      const rect=bay.getBoundingClientRect?.();
+      if(!rect || event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom)return;
+      let distance=Infinity,closest;
+      for(const candidate of names.values()){
+        if(candidate.parentElement!==bay)continue;
+        const r=candidate.getBoundingClientRect();
+        const d=Math.hypot(event.clientX-(r.left+r.width/2),event.clientY-(r.top+r.height/2));
+        if(d<distance){distance=d;closest=candidate;}
+      }
+      return closest;
     }
     handle.addEventListener('pointermove', (event) => {
+      if(!pointer||pointer.id!==event.pointerId)return;
+      if(Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>5){
+        suppressClick=true;
+        const scroll=bay.closest?.('[data-rack-viewport]');
+        if(scroll?.getBoundingClientRect){
+          const r=scroll.getBoundingClientRect();
+          if(event.clientY<r.top+46)scroll.scrollTop-=20;
+          if(event.clientY>r.bottom-46)scroll.scrollTop+=20;
+        }
+      }
       const target = destination(event);
       for (const candidate of names.values()) candidate.dataset.dropTarget = candidate === target && candidate !== module;
     });
@@ -123,6 +166,7 @@ export function setupRackLayout(bay, cableLayer, restoreButton, onChange, storag
       pointer = undefined;
       for (const candidate of names.values()) delete candidate.dataset.dropTarget;
       if (target) move(name, order.indexOf(keyOf(target)));
+      if(suppressClick)setTimeout(()=>suppressClick=false,250);
     };
     handle.addEventListener('pointerup', finish);
     handle.addEventListener('pointercancel', finish);
